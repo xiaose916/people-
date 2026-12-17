@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PEOPLE！</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: #1a1a2e; color: #eee; min-height: 100vh;
+    display: flex; align-items: center; justify-content: center; padding: 16px;
+  }
+  .container { width: 100%; max-width: 680px; }
+  .panel {
+    background: #16213e; border-radius: 16px; padding: 24px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+  }
+  h1 { font-size: 1.7rem; text-align: center; margin-bottom: 20px; color: #e94560; letter-spacing: 2px; }
+  .btn {
+    background: #e94560; color: white; border: none; padding: 12px 24px;
+    border-radius: 8px; font-size: 1rem; cursor: pointer; width: 100%;
+    margin-top: 12px; transition: background 0.2s;
+  }
+  .btn:hover { background: #ff5a76; }
+  .btn-secondary { background: #0f3460; }
+  .btn-secondary:hover { background: #1a4a8a; }
+  input {
+    width: 100%; padding: 12px; border-radius: 8px; border: 1px solid #0f3460;
+    background: #0f3460; color: #eee; font-size: 1rem; margin-top: 8px;
+    text-transform: uppercase;
+  }
+  .divider { text-align: center; color: #666; margin: 16px 0; }
+  .room-code {
+    font-size: 2.2rem; font-weight: bold; text-align: center;
+    letter-spacing: 6px; color: #e94560; margin: 16px 0;
+  }
+  .status { text-align: center; padding: 8px; color: #aaa; font-size: 0.9rem; }
+  .hidden { display: none !important; }
+
+  .status-panel {
+    position: fixed; top: 12px; left: 12px; z-index: 100;
+    background: #16213e; border: 1px solid #0f3460;
+    border-radius: 10px; padding: 10px 14px;
+    font-size: 0.85rem; min-width: 180px;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+  }
+  .sp-row { display: flex; justify-content: space-between; gap: 10px; margin: 4px 0; }
+
+  .game-header { display: flex; gap: 12px; margin-bottom: 16px; }
+  .player-box {
+    flex: 1; text-align: center; padding: 12px; border-radius: 12px;
+    background: #0f3460; border: 2px solid transparent;
+  }
+  .player-box.active { border-color: #e94560; }
+  .pstatus { font-size: 0.8rem; color: #aaa; margin-top: 4px; }
+
+  .result-area {
+    text-align: center; padding: 16px; margin-bottom: 16px;
+    background: #0f3460; border-radius: 12px; min-height: 100px;
+    display: flex; align-items: center; justify-content: center;
+    flex-direction: column; font-size: 0.95rem; line-height: 1.6;
+  }
+  .result-area .big { font-size: 1.2rem; font-weight: bold; margin-top: 6px; }
+  .win { color: #4ade80; }
+  .lose { color: #e94560; }
+  .draw { color: #ffd700; }
+
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+    gap: 10px;
+  }
+  .card {
+    background: #0f3460; border: 2px solid #1a4a8a; border-radius: 12px;
+    padding: 10px 8px; cursor: pointer; transition: all 0.15s;
+    text-align: center; user-select: none;
+  }
+  .card:hover:not(.disabled) { border-color: #e94560; transform: translateY(-2px); }
+  .card.selected { border-color: #e94560; background: #2a1a3e; }
+  .card.disabled { opacity: 0.35; cursor: not-allowed; }
+  .card .emoji { font-size: 1.8rem; margin-bottom: 4px; }
+  .card .name { font-weight: bold; font-size: 0.82rem; }
+  .card .stats { font-size: 0.72rem; color: #ffd700; margin: 3px 0; line-height: 1.35; }
+  .card .desc { font-size: 0.66rem; color: #aaa; line-height: 1.25; }
+</style>
+</head>
+<body>
+
+<div id="statusPanel" class="status-panel hidden">
+  <div class="sp-row">
+    <span>我</span>
+    <span id="spMyHp">❤️❤️❤️</span>
+    <span id="spMyEnergy">⚡0</span>
+  </div>
+  <div class="sp-row">
+    <span>对手</span>
+    <span id="spOppHp">❤️❤️❤️</span>
+    <span id="spOppEnergy">⚡0</span>
+  </div>
+</div>
+
+<div class="container">
+  <div id="lobby" class="panel">
+    <h1>PEOPLE！</h1>
+    <div id="lobby-main">
+      <button class="btn" id="btnCreate">创建房间</button>
+      <div class="divider">— 或 —</div>
+      <input id="joinCode" placeholder="输入房间号" maxlength="6">
+      <button class="btn btn-secondary" id="btnJoin">加入房间</button>
+    </div>
+    <div id="lobby-wait" class="hidden">
+      <div class="status">房间号（告诉朋友）：</div>
+      <div class="room-code" id="roomCodeDisplay"></div>
+      <div class="status" id="waitStatus">等待朋友加入...</div>
+    </div>
+  </div>
+
+  <div id="game" class="panel hidden">
+    <div class="game-header">
+      <div class="player-box" id="oppBox">
+        <div>对手</div>
+        <div class="pstatus" id="oppStatus">未出牌</div>
+      </div>
+      <div class="player-box active" id="myBox">
+        <div>我</div>
+        <div class="pstatus" id="myStatus">未出牌</div>
+      </div>
+    </div>
+
+    <div class="result-area" id="resultArea">
+      <div id="resultText">选择你的卡牌</div>
+    </div>
+
+    <div class="cards" id="cards"></div>
+    <button class="btn hidden" id="confirmBtn">确认出牌</button>
+    <button class="btn hidden" id="btnNext">再来一局</button>
+  </div>
+</div>
+
+<script>
+const WS_URL = location.protocol === 'https:' ? `wss://${location.host}` : `ws://${location.host}`;
+const MAX_HP = 3;
+
+let ws = null;
+let roomCode = null;
+let myId = 0;
+let selectedCard = null;
+
+const state = {
+  phase: 'lobby',
+  energies: [0, 0],
+  hp: [MAX_HP, MAX_HP],
+  round: 1,
+  picks: [null, null],
+};
+
+const CARDS = {
+  people:      { cost: -1, emoji: '🧍', name: 'people',         atk: 0, def: 0, desc: '积累1能量，会被攻击' },
+  gun:         { cost: 1,  emoji: '🔫', name: 'gun',            atk: 1, def: 1, desc: '攻击 people' },
+  defence:     { cost: 0,  emoji: '🛡️', name: 'defence',        atk: 0, def: 1, desc: '不消耗能量' },
+  back:        { cost: 2,  emoji: '↩️', name: 'back',           atk: 0, def: 0, desc: '对 gun 反弹为 Lv2' },
+  superkill:   { cost: 4,  emoji: '💀', name: 'super kill',     atk: 5, def: Infinity, desc: 'Lv5攻击，Lv∞防御' },
+  unbreakable: { cost: 1,  emoji: '🧱', name: 'unbreakable',    atk: 0, def: 5, desc: 'Lv5防御' },
+  nosurvive:   { cost: 2,  emoji: '☠️', name: 'no one survive', atk: '特殊', def: '特殊', desc: '对super kill:自-1血敌-2血；否则自-1血并失去所有能量' },
+};
+
+function $(id) { return document.getElementById(id); }
+
+function connect(onOpen) {
+  ws = new WebSocket(WS_URL);
+  ws.onopen = () => onOpen();
+  ws.onmessage = (e) => {
+    let msg;
+    try { msg = JSON.parse(e.data); } catch { return; }
+    handleMessage(msg);
+  };
+  ws.onclose = () => {
+    if (state.phase !== 'lobby') {
+      alert('连接已断开');
+      location.reload();
+    }
+  };
+}
+
+function handleMessage(msg) {
+  switch (msg.type) {
+    case 'created':
+      roomCode = msg.code;
+      myId = 0;
+      $('lobby-main').classList.add('hidden');
+      $('lobby-wait').classList.remove('hidden');
+      $('roomCodeDisplay').textContent = msg.code;
+      break;
+
+    case 'start':
+      myId = msg.yourId;
+      state.energies = msg.energies;
+      state.hp = msg.hp;
+      state.round = msg.round;
+      state.phase = 'picking';
+      $('lobby').classList.add('hidden');
+      $('game').classList.remove('hidden');
+      $('statusPanel').classList.remove('hidden');
+      updateUI();
+      renderCards();
+      break;
+
+    case 'opponentPicked':
+      $('oppStatus').textContent = '已出牌';
+      break;
+
+    case 'resolve':
+      handleResolve(msg);
+      break;
+
+    case 'newRound':
+      state.phase = 'picking';
+      state.energies = msg.energies;
+      state.hp = msg.hp;
+      state.round = msg.round;
+      state.picks = [null, null];
+      selectedCard = null;
+      $('btnNext').classList.add('hidden');
+      $('confirmBtn').classList.add('hidden');
+      $('myStatus').textContent = '未出牌';
+      $('oppStatus').textContent = '未出牌';
+      $('resultText').textContent = '新的一局，选择你的卡牌';
+      $('resultText').className = '';
+      updateUI();
+      renderCards();
+      break;
+
+    case 'error':
+      alert(msg.message);
+      break;
+
+    case 'opponentLeft':
+      alert('对手已离开房间');
+      location.reload();
+      break;
+  }
+}
+
+function handleResolve(msg) {
+  selectedCard = null;
+  state.energies = msg.energies;
+  state.hp = msg.hp;
+  state.picks = msg.picks;
+  state.phase = msg.gameOver ? 'gameover' : 'picking';
+
+  const myCard = msg.picks[myId];
+  const oppCard = msg.picks[1 - myId];
+  const myHp = msg.hp[myId];
+  const oppHp = msg.hp[1 - myId];
+  const myInfo = CARDS[myCard];
+  const oppInfo = CARDS[oppCard];
+
+  let html = `<div>你出 <b>${myInfo.emoji} ${myInfo.name}</b> ｜ 对手出 <b>${oppInfo.emoji} ${oppInfo.name}</b></div>`;
+  if (msg.logs && msg.logs.length) {
+    html += `<div style="font-size:0.82rem;color:#bbb;margin-top:4px;">${msg.logs.join('；')}</div>`;
+  }
+
+  if (msg.gameOver) {
+    if (myHp <= 0 && oppHp <= 0) {
+      html += `<div class="big draw">双方同归于尽！</div>`;
+    } else if (myHp <= 0) {
+      html += `<div class="big lose">💀 你的血量归零，失败！</div>`;
+    } else if (oppHp <= 0) {
+      html += `<div class="big win">🎉 对手血量归零，你赢了！</div>`;
+    }
+  } else {
+    html += `<div class="big">无人归零，进入下一回合</div>`;
+  }
+
+  $('resultText').innerHTML = html;
+  updateUI();
+  renderCards();
+
+  if (msg.gameOver) {
+    $('btnNext').classList.remove('hidden');
+    $('confirmBtn').classList.add('hidden');
+    $('myStatus').textContent = myHp <= 0 ? '💀' : '✅';
+    $('oppStatus').textContent = oppHp <= 0 ? '💀' : '✅';
+  } else {
+    $('myStatus').textContent = '未出牌';
+    $('oppStatus').textContent = '未出牌';
+    $('confirmBtn').classList.add('hidden');
+  }
+}
+
+function hpText(hp) {
+  return '❤️'.repeat(Math.max(0, hp)) + '🖤'.repeat(Math.max(0, MAX_HP - hp));
+}
+
+function updateUI() {
+  const myHp = state.hp[myId];
+  const oppHp = state.hp[1 - myId];
+  const myEnergy = state.energies[myId];
+  const oppEnergy = state.energies[1 - myId];
+
+  $('spMyHp').textContent = hpText(myHp);
+  $('spOppHp').textContent = hpText(oppHp);
+  $('spMyEnergy').textContent = `⚡${myEnergy}`;
+  $('spOppEnergy').textContent = `⚡${oppEnergy}`;
+}
+
+function renderCards() {
+  const container = $('cards');
+  container.innerHTML = '';
+  const myEnergy = state.energies[myId];
+  const canPick = state.phase === 'picking';
+
+  for (const [key, card] of Object.entries(CARDS)) {
+    const div = document.createElement('div');
+    div.className = 'card';
+    const affordable = myEnergy >= card.cost;
+    if (!canPick || !affordable) div.classList.add('disabled');
+    if (selectedCard === key) div.classList.add('selected');
+
+    const costText = card.cost < 0
+      ? `+${-card.cost} ⚡`
+      : card.cost === 0
+        ? '0 ⚡'
+        : `-${card.cost} ⚡`;
+
+    const atkText = typeof card.atk === 'number'
+      ? (card.atk === Infinity ? 'Lv∞' : `Lv${card.atk}`)
+      : card.atk;
+
+    const defText = typeof card.def === 'number'
+      ? (card.def === Infinity ? 'Lv∞' : `Lv${card.def}`)
+      : card.def;
+
+    div.innerHTML = `
+      <div class="emoji">${card.emoji}</div>
+      <div class="name">${card.name}</div>
+      <div class="stats">⚡ ${costText} ｜ ⚔️ ${atkText} ｜ 🛡️ ${defText}</div>
+      <div class="desc">${card.desc}</div>
+    `;
+
+    if (canPick && affordable) {
+      div.onclick = () => {
+        selectedCard = key;
+        renderCards();
+        $('confirmBtn').classList.remove('hidden');
+      };
+    }
+    container.appendChild(div);
+  }
+}
+
+$('btnCreate').onclick = () => {
+  connect(() => ws.send(JSON.stringify({ type: 'create' })));
+};
+
+$('btnJoin').onclick = () => {
+  const code = $('joinCode').value.trim().toUpperCase();
+  if (!code) return;
+  connect(() => ws.send(JSON.stringify({ type: 'join', code })));
+};
+
+$('confirmBtn').onclick = () => {
+  if (!selectedCard || state.phase !== 'picking') return;
+  ws.send(JSON.stringify({ type: 'pick', card: selectedCard }));
+  state.phase = 'picked';
+  $('confirmBtn').classList.add('hidden');
+  $('myStatus').textContent = '已出牌';
+  $('resultText').textContent = '等待对方出牌...';
+  renderCards();
+};
+
+$('btnNext').onclick = () => {
+  ws.send(JSON.stringify({ type: 'nextRound' }));
+};
+</script>
+</body>
+</html>
